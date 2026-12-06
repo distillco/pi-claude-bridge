@@ -16,6 +16,7 @@ describe("toLegacyContext", () => {
 	it("passes a legacy context through unchanged", () => {
 		const ctx = { systemPrompt: "base", tools: [read], messages: [user] };
 		assert.equal(toLegacyContext(ctx), ctx);
+		assert.equal(toLegacyContext(ctx).preamble, undefined);
 	});
 
 	it("folds the leading system message into systemPrompt and tools", () => {
@@ -45,5 +46,22 @@ describe("toLegacyContext", () => {
 		assert.equal(ctx.systemPrompt, "base\n\nmore\n\n<skills>b</skills>");
 		assert.deepEqual(ctx.tools.map((t) => t.name), ["read"]);
 		assert.deepEqual(ctx.messages.map((m) => m.role), ["user", "assistant", "user"]);
+	});
+
+	it("returns the current preamble section on its own", () => {
+		const ctx = toLegacyContext({ messages: [
+			{ role: "system", content: "", sections: { preamble: "P1", cwd: "<cwd>\n/repo\n</cwd>" }, timestamp: 0 },
+			user,
+		] });
+		assert.equal(ctx.preamble, "P1");
+		assert.equal(ctx.systemPrompt, "P1\n\n<cwd>\n/repo\n</cwd>");
+	});
+
+	it("follows a later system message that replaces or removes the preamble", () => {
+		const first = { role: "system", content: "", sections: { preamble: "P1" }, timestamp: 0 };
+		const replaced = toLegacyContext({ messages: [first, user, { role: "system", content: "", sections: { preamble: "P2" }, timestamp: 2 }, user] });
+		assert.equal(replaced.preamble, "P2");
+		const removed = toLegacyContext({ messages: [first, user, { role: "system", content: "", sections: { preamble: null }, timestamp: 2 }, user] });
+		assert.equal(removed.preamble, undefined);
 	});
 });

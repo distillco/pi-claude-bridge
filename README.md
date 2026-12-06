@@ -46,6 +46,8 @@ Open `/extensions:settings`; settings appear under the **Claude Bridge** tab.
 | --- | --- |
 | Forward AGENTS.md + skills | Append AGENTS.md and Pi's skills block. |
 
+In a pi-subagents child, the bridge always forwards the agent's own prompt (its body, memory block and preloaded skills) to Claude Code, whatever this setting says. This needs Pi 0.86 or later.
+
 ### Pi prompt context
 
 | Setting | What it does |
