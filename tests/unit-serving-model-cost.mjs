@@ -6,7 +6,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { getModels } from "@earendil-works/pi-ai";
-import { processStreamEvent } from "../src/index.ts";
+import { processAssistantMessage, processStreamEvent } from "../src/index.ts";
 import { ctx, resetStack } from "../src/query-state.ts";
 
 const fable = {
@@ -26,6 +26,23 @@ function messageStart(servingModel) {
 		type: "stream_event",
 		event: { type: "message_start", message: { model: servingModel, usage } },
 	}, new Map(), fable);
+}
+
+// A call that did not stream: the assistant message carries a `fallback` block
+// that names the serving model, then the message's usage.
+function nonStreamedFallback(servingModel) {
+	ctx().currentPiStream = { push() {}, end() {} };
+	processAssistantMessage({
+		type: "assistant",
+		message: {
+			model: fable.id,
+			content: [
+				{ type: "fallback", to: { model: servingModel } },
+				{ type: "text", text: "ok" },
+			],
+			usage,
+		},
+	}, fable, new Map());
 }
 
 describe("serving-model pricing", () => {
@@ -52,5 +69,12 @@ describe("serving-model pricing", () => {
 		messageStart("claude-unlisted-9");
 		assert.equal(ctx().turnOutput.model, "claude-unlisted-9");
 		assert.equal(ctx().turnOutput.usage.cost.total, fable.cost.input + fable.cost.output);
+	});
+
+	it("prices a non-streamed call at the model its fallback block names", () => {
+		nonStreamedFallback(OPUS_ID);
+		const { cost } = ctx().turnOutput.usage;
+		assert.equal(ctx().turnOutput.model, OPUS_ID);
+		assert.equal(cost.total, opusCost.input + opusCost.output);
 	});
 });
