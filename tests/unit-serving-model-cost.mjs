@@ -1,12 +1,13 @@
 /**
  * Claude Code can serve a call on a fallback model, such as Opus when Fable is
  * overloaded. updateUsage prices each call at the serving model, so a Fable
- * request that Opus serves is recorded at Opus's price.
+ * request that Opus serves is recorded at Opus's price. needsModelReselect
+ * tells the bridge to record Fable again, so a resumed session reopens on it.
  */
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { getModels } from "@earendil-works/pi-ai";
-import { processAssistantMessage, processStreamEvent } from "../src/index.ts";
+import { needsModelReselect, processAssistantMessage, processStreamEvent } from "../src/index.ts";
 import { ctx, resetStack } from "../src/query-state.ts";
 
 const fable = {
@@ -129,5 +130,44 @@ describe("serving-model pricing", () => {
 	it("prices a call served by a dated model id at that model's price", () => {
 		messageStart(`${OPUS_ID}-20260101`);
 		assert.equal(ctx().turnOutput.usage.cost.total, opusCost.input + opusCost.output);
+	});
+});
+
+// Pi restores a resumed session's model from the last model_change or
+// assistant message on the branch. The message keeps the serving model, so the
+// bridge records the selected model again when they differ.
+describe("model reselect after a served-by-fallback message", () => {
+	const modelChange = (modelId) => ({ type: "model_change", provider: "claude-bridge", modelId });
+	const messageEntry = (message) => ({ type: "message", message });
+	const userEntry = messageEntry({ role: "user", content: "hi" });
+
+	beforeEach(() => {
+		resetStack();
+		ctx().resetTurnState(fable);
+	});
+
+	it("reselects the requested model after a streamed fallback", () => {
+		streamedFallback(OPUS_ID);
+		const branch = [modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput)];
+		assert.equal(ctx().turnOutput.model, OPUS_ID);
+		assert.equal(ctx().turnOutput.usage.cost.total, opusCost.input + opusCost.output);
+		assert.equal(needsModelReselect(branch, fable), true);
+	});
+
+	it("does not reselect when the requested model served the last call", () => {
+		messageStart(fable.id);
+		assert.equal(needsModelReselect([modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput)], fable), false);
+	});
+
+	it("does not reselect when a model_change follows the fallback message", () => {
+		messageStart(OPUS_ID);
+		const branch = [modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput), modelChange(fable.id)];
+		assert.equal(needsModelReselect(branch, fable), false);
+	});
+
+	it("does not reselect a model from another provider", () => {
+		messageStart(OPUS_ID);
+		const branch = [userEntry, messageEntry(ctx().turnOutput)];
+		assert.equal(needsModelReselect(branch, { ...fable, provider: "anthropic" }), false);
 	});
 });

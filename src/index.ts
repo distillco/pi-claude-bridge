@@ -1340,6 +1340,24 @@ function updateUsage(output: AssistantMessage, usage: Record<string, number | un
 	debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id} pricedAt=${servingCost ? output.model : model.id}`);
 }
 
+/** Whether a resumed session would reopen on another model than `selected`.
+ * Pi restores the model from the last `model_change` or assistant message on
+ * the branch, whichever is later (`getBranchSelection`). A bridge message names
+ * the model that served it, so a Fable call that Opus served would reopen the
+ * session on Opus. Returns false when a `model_change` comes after the last
+ * assistant message, because Pi restores that one. */
+export function needsModelReselect(branch: ReadonlyArray<any>, selected: Model<any> | undefined): boolean {
+	if (selected?.provider !== PROVIDER_ID) return false;
+	for (let i = branch.length - 1; i >= 0; i--) {
+		const entry = branch[i];
+		if (entry?.type === "model_change") return false;
+		const message = entry?.type === "message" ? entry.message : undefined;
+		if (message?.role !== "assistant") continue;
+		return message.provider === PROVIDER_ID && message.model !== selected.id;
+	}
+	return false;
+}
+
 // --- Effort level mapping ---
 // Pi reasoning levels → CC SDK effort levels
 
@@ -2445,6 +2463,15 @@ export default function (pi: ExtensionAPI) {
 	on("message_end", (event, ctx) => {
 		const message = (event as { message?: AssistantMessage }).message;
 		if (message?.role === "assistant" && message.provider === PROVIDER_ID) schedulePersistSharedSession(ctx);
+	});
+	// After a fallback or refusal swap, record the selected model again so a
+	// resumed session reopens on it. setModel resets the thinking level to the
+	// model's default, so put the session's level back.
+	on("agent_end", async (_event, host) => {
+		if (!needsModelReselect(host.sessionManager.getBranch(), host.model)) return;
+		const thinkingLevel = pi.getThinkingLevel();
+		debug(`agent_end: last response came from another model; recording ${host.model.id} for resume`);
+		if (await pi.setModel(host.model)) pi.setThinkingLevel(thinkingLevel);
 	});
 
 	// pi /compact and session-tree navigation (rewind / fork-at-point /
