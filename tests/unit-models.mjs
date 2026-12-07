@@ -69,11 +69,15 @@ describe("MODELS projection", () => {
 		assert.deepEqual(fable?.thinkingLevelMap, { xhigh: "max" });
 	});
 
-	it("zeros out cost regardless of pi-ai pricing", () => {
-		const models = buildModels(MODEL_IDS_IN_ORDER.map(mockPiAiModel));
-		for (const m of models) {
-			assert.deepEqual(m.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
-		}
+	it("keeps pi-ai's cost for a model pi-ai lists", () => {
+		const cost = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+		const models = buildModels([{ ...mockPiAiModel("claude-opus-5-5"), cost }]);
+		assert.deepEqual(models.find((m) => m.id === "claude-opus-5-5")?.cost, cost);
+	});
+
+	it("gives zero cost to a model only FALLBACK_MODELS lists", () => {
+		const models = buildModels([mockPiAiModel("claude-haiku-4-5")]);
+		assert.deepEqual(models.find((m) => m.id === "claude-fable-5-2")?.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 	});
 
 	it("preserves pi-ai thinkingLevelMap for per-model effort mapping", () => {

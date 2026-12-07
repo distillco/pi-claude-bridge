@@ -31567,7 +31567,7 @@ function modelDisplayName(modelId) {
   return FALLBACK_MODELS[modelId]?.name.replace(/^Claude /, "") ?? modelId;
 }
 function buildModels(piAiModels) {
-  return MODEL_IDS_IN_ORDER.map((id2) => piAiModels.find((m) => m.id === id2) ?? FALLBACK_MODELS[id2]).filter((m) => m != null).map(({ id: id2, name, reasoning, input, contextWindow, maxTokens, thinkingLevelMap }) => ({
+  return MODEL_IDS_IN_ORDER.map((id2) => piAiModels.find((m) => m.id === id2) ?? FALLBACK_MODELS[id2]).filter((m) => m != null).map(({ id: id2, name, reasoning, input, contextWindow, maxTokens, thinkingLevelMap, cost }) => ({
     id: id2,
     name,
     reasoning,
@@ -31575,7 +31575,9 @@ function buildModels(piAiModels) {
     contextWindow,
     maxTokens,
     thinkingLevelMap,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+    // pi-ai's prices, so pi and its hosts can record what a call would cost.
+    // A FALLBACK_MODELS entry has no prices, so it reports zero.
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...cost }
   }));
 }
 

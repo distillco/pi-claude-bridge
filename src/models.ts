@@ -38,6 +38,7 @@ type BridgeModelMetadata = {
 	input: ("text" | "image")[];
 	contextWindow: number;
 	maxTokens: number;
+	cost?: undefined;
 };
 
 const FALLBACK_MODELS: Record<string, BridgeModelMetadata> = {
@@ -138,9 +139,11 @@ export function buildModels<T extends { id: string; [key: string]: any }>(piAiMo
 		.filter((m) => m != null)
 		// Forward thinkingLevelMap so per-model overrides (e.g. opus-4-7 mapping
 		// xhigh→xhigh instead of xhigh→max) are visible to the effort lookup.
-		.map(({ id, name, reasoning, input, contextWindow, maxTokens, thinkingLevelMap }) => ({
+		.map(({ id, name, reasoning, input, contextWindow, maxTokens, thinkingLevelMap, cost }) => ({
 			id, name, reasoning, input, contextWindow, maxTokens, thinkingLevelMap,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			// pi-ai's prices, so pi and its hosts can record what a call would cost.
+			// A FALLBACK_MODELS entry has no prices, so it reports zero.
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...cost },
 		}));
 }
 
