@@ -12,7 +12,7 @@ jobs:
           - node: 22
             pi: locked
           - node: 26
-            pi: 0.85.1
+            pi: 1.8.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,8 +23,5 @@ jobs:
       - run: npm run build && git diff --exit-code -- bundle/index.js
       - if: matrix.pi != 'locked'
         run: npm install --no-save --package-lock=false @earendil-works/pi-ai@${{ matrix.pi }} @earendil-works/pi-agent-core@${{ matrix.pi }} @earendil-works/pi-coding-agent@${{ matrix.pi }}
-      - if: matrix.pi == 'locked'
-        run: npm run typecheck
-      - if: matrix.pi != 'locked'
-        run: npx tsc --noEmit --project tests/tsconfig.pi85.json
+      - run: npm run typecheck
       - run: npm run test:unit

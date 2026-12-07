@@ -77,6 +77,10 @@ In a pi-subagents child, the bridge always forwards the agent's own prompt (its 
 
 Set `CLAUDE_BRIDGE_DEBUG=1` to write bridge logs to `~/.pi/agent/claude-bridge.log` and per-query Claude Code CLI logs under `~/.pi/agent/cc-cli-logs/`.
 
+## Pi version
+
+At runtime the bridge uses the host's Pi. The dev copy in `devDependencies` is pinned to the Pi version distill and Manta pin, and CI tests that version and the newest Pi release. When distill or Manta bump Pi, bump the dev pin here in the same change.
+
 ## Upstream
 
 Original package: [`@vanillagreen/pi-claude-bridge`](https://www.npmjs.com/package/@vanillagreen/pi-claude-bridge)
