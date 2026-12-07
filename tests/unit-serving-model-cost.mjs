@@ -1,12 +1,13 @@
 /**
  * Claude Code can serve a call on a fallback model, such as Opus when Fable is
  * overloaded. updateUsage prices each call at the serving model, so a Fable
- * request that Opus serves is recorded at Opus's price.
+ * request that Opus serves is recorded at Opus's price. needsModelReselect
+ * tells the bridge to record Fable again, so a resumed session reopens on it.
  */
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { getModels } from "@earendil-works/pi-ai";
-import { processAssistantMessage, processStreamEvent } from "../src/index.ts";
+import bridgeExtension, { needsModelReselect, processAssistantMessage, processStreamEvent } from "../src/index.ts";
 import { ctx, resetStack } from "../src/query-state.ts";
 
 const fable = {
@@ -129,5 +130,107 @@ describe("serving-model pricing", () => {
 	it("prices a call served by a dated model id at that model's price", () => {
 		messageStart(`${OPUS_ID}-20260101`);
 		assert.equal(ctx().turnOutput.usage.cost.total, opusCost.input + opusCost.output);
+	});
+});
+
+// Pi restores a resumed session's model from the last model_change or
+// assistant message on the branch. The message keeps the serving model, so the
+// bridge records the selected model again when they differ.
+describe("model reselect after a served-by-fallback message", () => {
+	const modelChange = (modelId) => ({ type: "model_change", provider: "claude-bridge", modelId });
+	const messageEntry = (message) => ({ type: "message", message });
+	const userEntry = messageEntry({ role: "user", content: "hi" });
+
+	beforeEach(() => {
+		resetStack();
+		ctx().resetTurnState(fable);
+	});
+
+	it("reselects the requested model after a streamed fallback", () => {
+		streamedFallback(OPUS_ID);
+		const branch = [modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput)];
+		assert.equal(ctx().turnOutput.model, OPUS_ID);
+		assert.equal(ctx().turnOutput.usage.cost.total, opusCost.input + opusCost.output);
+		assert.equal(needsModelReselect(branch, fable), true);
+	});
+
+	it("does not reselect when the requested model served the last call", () => {
+		messageStart(fable.id);
+		assert.equal(needsModelReselect([modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput)], fable), false);
+	});
+
+	it("does not reselect when a model_change follows the fallback message", () => {
+		messageStart(OPUS_ID);
+		const branch = [modelChange(fable.id), userEntry, messageEntry(ctx().turnOutput), modelChange(fable.id)];
+		assert.equal(needsModelReselect(branch, fable), false);
+	});
+
+	it("does not reselect when the selected model is from another provider", () => {
+		messageStart(OPUS_ID);
+		const branch = [userEntry, messageEntry(ctx().turnOutput)];
+		assert.equal(needsModelReselect(branch, { ...fable, provider: "anthropic" }), false);
+	});
+
+	it("does not reselect after a message from another provider", () => {
+		messageStart(OPUS_ID);
+		const branch = [userEntry, messageEntry({ ...ctx().turnOutput, provider: "anthropic" })];
+		assert.equal(needsModelReselect(branch, fable), false);
+	});
+
+	// Pi restores a model by exact id and the bridge lists only undated ids, so a
+	// dated id on the last message needs the selected model recorded again.
+	it("reselects when the selected model served the call under a dated id", () => {
+		messageStart(`${fable.id}-20260101`);
+		assert.equal(needsModelReselect([userEntry, messageEntry(ctx().turnOutput)], fable), true);
+	});
+});
+
+// The agent_end handler records the selected model again and keeps the
+// session's thinking level, which setModel resets to the model's default.
+describe("agent_end model reselect", () => {
+	const handlers = new Map();
+	const calls = [];
+	let setModelResult = true;
+	const fakePi = {
+		on: (name, handler) => handlers.set(name, handler),
+		registerCommand() {},
+		registerProvider() {},
+		appendEntry() {},
+		getThinkingLevel: () => { calls.push(["getThinkingLevel"]); return "high"; },
+		setThinkingLevel: (level) => calls.push(["setThinkingLevel", level]),
+		setModel: async (model) => { calls.push(["setModel", model.id]); return setModelResult; },
+	};
+	bridgeExtension(fakePi);
+
+	const host = (branch) => ({
+		model: fable,
+		ui: { notify() {} },
+		sessionManager: { getSessionId: () => "agent-end-test", getBranch: () => branch },
+	});
+	const fallbackBranch = [
+		{ type: "model_change", provider: "claude-bridge", modelId: fable.id },
+		{ type: "message", message: { role: "assistant", provider: "claude-bridge", model: OPUS_ID } },
+	];
+
+	beforeEach(() => {
+		calls.length = 0;
+		setModelResult = true;
+	});
+
+	it("reselects the model and restores the thinking level after a fallback", async () => {
+		await handlers.get("agent_end")({ type: "agent_end" }, host(fallbackBranch));
+		assert.deepEqual(calls, [["getThinkingLevel"], ["setModel", fable.id], ["setThinkingLevel", "high"]]);
+	});
+
+	it("leaves the session alone when the selected model served the last call", async () => {
+		const branch = [{ type: "message", message: { role: "assistant", provider: "claude-bridge", model: fable.id } }];
+		await handlers.get("agent_end")({ type: "agent_end" }, host(branch));
+		assert.deepEqual(calls, []);
+	});
+
+	it("leaves the thinking level alone when setModel refuses", async () => {
+		setModelResult = false;
+		await handlers.get("agent_end")({ type: "agent_end" }, host(fallbackBranch));
+		assert.deepEqual(calls, [["getThinkingLevel"], ["setModel", fable.id]]);
 	});
 });

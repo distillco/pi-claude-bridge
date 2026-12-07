@@ -47993,6 +47993,17 @@ function updateUsage(output, usage, model) {
   const cachePct = promptTokens > 0 ? Math.round(output.usage.cacheRead / promptTokens * 100) : 0;
   debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id} pricedAt=${servingCost ? output.model : model.id}`);
 }
+function needsModelReselect(branch, selected) {
+  if (selected?.provider !== PROVIDER_ID) return false;
+  for (let i = branch.length - 1; i >= 0; i--) {
+    const entry = branch[i];
+    if (entry?.type === "model_change") return false;
+    const message = entry?.type === "message" ? entry.message : void 0;
+    if (message?.role !== "assistant") continue;
+    return message.provider === PROVIDER_ID && message.model !== selected.id;
+  }
+  return false;
+}
 var REASONING_TO_EFFORT = {
   minimal: "low",
   low: "low",
@@ -48860,6 +48871,12 @@ function index_default(pi2) {
     const message = event.message;
     if (message?.role === "assistant" && message.provider === PROVIDER_ID) schedulePersistSharedSession(ctx2);
   });
+  on2("agent_end", async (_event, host) => {
+    if (!needsModelReselect(host.sessionManager.getBranch(), host.model)) return;
+    const thinkingLevel = pi2.getThinkingLevel();
+    debug(`agent_end: last response came from another model; recording ${host.model.id} for resume`);
+    if (await pi2.setModel(host.model)) pi2.setThinkingLevel(thinkingLevel);
+  });
   const markRebuild = (event) => {
     if (ctx().activeQuery) {
       reportToolResultMismatch(ctx(), event, bridgeSession().session?.cwd ?? process.cwd());
@@ -48912,6 +48929,7 @@ export {
   formatResetTimestamp,
   isExtraUsageRequiredMessage,
   mapToolName,
+  needsModelReselect,
   normalizeRateLimitUtilization,
   preflightClaudeExecutable,
   processAssistantMessage,
