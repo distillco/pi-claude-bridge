@@ -1996,12 +1996,12 @@ function streamForSession(model: Model<any>, context: Context & { preamble?: str
 	const promptContextAppend = buildPromptContextAppend(context.systemPrompt, cwd, bridgeConfig.promptContext ?? {});
 	// A pi-subagents child's own prompt (agent body, memory, preloaded skills) lives only in
 	// Pi's preamble. Forward it whatever appendSystemPrompt says: Claude Code cannot load it itself.
-	const subagentPrompt = extractSubagentPrompt(context.preamble);
+	const subagentPrompt = extractSubagentPrompt({ preamble: context.preamble, systemPrompt: context.systemPrompt });
 	if (subagentPrompt && !subagentPrompt.headerMatched) {
-		debug(`provider: subagent ${subagentPrompt.name} preamble has no environment block; forwarding everything after <active_agent>`);
+		debug(`provider: subagent ${subagentPrompt.name} prompt has no environment block; forwarding everything after <active_agent>`);
 	}
-	if (context.preamble === undefined && context.systemPrompt?.includes("<active_agent name=")) {
-		debug("provider: subagent prompt not forwarded: this Pi sends no preamble section (before 0.86)");
+	if (!subagentPrompt && (context.preamble ?? context.systemPrompt)?.includes("<active_agent name=")) {
+		debug(`provider: subagent prompt not forwarded: the agent part is empty, or no Pi section marks its end (preamble section ${context.preamble === undefined ? "absent" : "present"})`);
 	}
 	const subagentAppend = subagentPrompt ? subagentPromptBlock(subagentPrompt) : undefined;
 	const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text, subagentAppend].filter((part): part is string => Boolean(part));

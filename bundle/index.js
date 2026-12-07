@@ -32363,12 +32363,19 @@ ${body}
 var ACTIVE_AGENT = /^<active_agent name="([^"]+)"\/>$/gm;
 var REPLACE_HEADER = /^\s*You are a pi coding agent sub-agent\.\nYou have been invoked to handle a specific task autonomously\.\s*/;
 var ENV_BLOCK = /^\s*# Environment\n(?:[^\n]*\n){0,4}?Platform: [^\n]*/;
-function extractSubagentPrompt(preamble) {
-  if (!preamble) return void 0;
+var PI_SECTION_AFTER_PREAMBLE = /\n\n<(?:addendum|project_context|skills|cwd)>\n/;
+function extractSubagentPrompt({ preamble, systemPrompt }) {
+  const source = preamble ?? systemPrompt;
+  if (!source) return void 0;
   let last;
-  for (const match of preamble.matchAll(ACTIVE_AGENT)) last = match;
+  for (const match of source.matchAll(ACTIVE_AGENT)) last = match;
   if (!last) return void 0;
-  const afterTag = preamble.slice(last.index + last[0].length);
+  let afterTag = source.slice(last.index + last[0].length);
+  if (preamble === void 0) {
+    const end = PI_SECTION_AFTER_PREAMBLE.exec(afterTag);
+    if (!end) return void 0;
+    afterTag = afterTag.slice(0, end.index);
+  }
   const afterHeader = afterTag.replace(REPLACE_HEADER, "");
   const env = ENV_BLOCK.exec(afterHeader);
   const headerMatched = env !== null;
@@ -48489,12 +48496,12 @@ function streamForSession(model, context, options) {
   const agentsAppend = appendSystemPrompt ? extractAgentsAppend() : void 0;
   const skillsAppend = appendSystemPrompt ? extractSkillsBlock(context.systemPrompt) : void 0;
   const promptContextAppend = buildPromptContextAppend(context.systemPrompt, cwd, bridgeConfig.promptContext ?? {});
-  const subagentPrompt = extractSubagentPrompt(context.preamble);
+  const subagentPrompt = extractSubagentPrompt({ preamble: context.preamble, systemPrompt: context.systemPrompt });
   if (subagentPrompt && !subagentPrompt.headerMatched) {
-    debug(`provider: subagent ${subagentPrompt.name} preamble has no environment block; forwarding everything after <active_agent>`);
+    debug(`provider: subagent ${subagentPrompt.name} prompt has no environment block; forwarding everything after <active_agent>`);
   }
-  if (context.preamble === void 0 && context.systemPrompt?.includes("<active_agent name=")) {
-    debug("provider: subagent prompt not forwarded: this Pi sends no preamble section (before 0.86)");
+  if (!subagentPrompt && (context.preamble ?? context.systemPrompt)?.includes("<active_agent name=")) {
+    debug(`provider: subagent prompt not forwarded: the agent part is empty, or no Pi section marks its end (preamble section ${context.preamble === void 0 ? "absent" : "present"})`);
   }
   const subagentAppend = subagentPrompt ? subagentPromptBlock(subagentPrompt) : void 0;
   const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text, subagentAppend].filter((part) => Boolean(part));

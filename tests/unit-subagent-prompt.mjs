@@ -1,5 +1,6 @@
 /**
- * Tests for extracting a pi-subagents child's own prompt from Pi's preamble.
+ * Tests for extracting a pi-subagents child's own prompt, from Pi's preamble
+ * section or from the flat prompt Pi sends when an extension forces it.
  * The replace-mode fixture is a real child preamble (pi-subagents 0.22.1) with
  * the working directory and branch changed; the other cases follow the same
  * buildAgentPrompt layout.
@@ -22,7 +23,7 @@ const appendMode = (parent, name, ...rest) =>
 
 describe("extractSubagentPrompt", () => {
 	it("returns the body of a real replace-mode preamble", () => {
-		assert.deepEqual(extractSubagentPrompt(REPLACE_FIXTURE), {
+		assert.deepEqual(extractSubagentPrompt({ preamble: REPLACE_FIXTURE }), {
 			name: "pineapple-probe",
 			text: PINEAPPLE_BODY,
 			headerMatched: true,
@@ -37,7 +38,7 @@ describe("extractSubagentPrompt", () => {
 			"\n# Preloaded Skill: technique\nReferences are relative to /skills/technique.",
 			"\n# Preloaded Skill: sizzle\nContinue the plan.",
 		];
-		const result = extractSubagentPrompt(replaceMode("pete", ...parts));
+		const result = extractSubagentPrompt({ preamble: replaceMode("pete", ...parts) });
 		assert.equal(result.name, "pete");
 		assert.equal(result.text, parts.join("\n\n").trim());
 	});
@@ -49,7 +50,7 @@ describe("extractSubagentPrompt", () => {
 			"<workflow_child>\nReturn only the answer.\n</workflow_child>",
 			"<agent_instructions>\nBe brief.\n</agent_instructions>",
 		);
-		const result = extractSubagentPrompt(preamble);
+		const result = extractSubagentPrompt({ preamble });
 		assert.equal(result.name, "general-purpose");
 		assert.ok(result.text.startsWith("<workflow_child>"));
 		assert.ok(result.text.endsWith("</agent_instructions>"));
@@ -59,28 +60,67 @@ describe("extractSubagentPrompt", () => {
 
 	it("reads only the last agent when the inherited prompt holds another agent's part", () => {
 		const parent = replaceMode("pete", "You are pete. Implement one task.");
-		const result = extractSubagentPrompt(appendMode(parent, "explorer", "<agent_instructions>\nSearch only.\n</agent_instructions>"));
+		const result = extractSubagentPrompt({ preamble: appendMode(parent, "explorer", "<agent_instructions>\nSearch only.\n</agent_instructions>") });
 		assert.equal(result.name, "explorer");
 		assert.equal(result.text, "<agent_instructions>\nSearch only.\n</agent_instructions>");
 	});
 
 	it("returns undefined for a preamble that belongs to no subagent", () => {
-		assert.equal(extractSubagentPrompt("You are a coding assistant running inside pi."), undefined);
-		assert.equal(extractSubagentPrompt(undefined), undefined);
-		assert.equal(extractSubagentPrompt(""), undefined);
+		assert.equal(extractSubagentPrompt({ preamble: "You are a coding assistant running inside pi." }), undefined);
+		assert.equal(extractSubagentPrompt({ preamble: undefined }), undefined);
+		assert.equal(extractSubagentPrompt({ preamble: "" }), undefined);
 	});
 
 	it("returns undefined when the agent part is empty", () => {
-		assert.equal(extractSubagentPrompt(appendMode("Parent prompt.", "general-purpose")), undefined);
+		assert.equal(extractSubagentPrompt({ preamble: appendMode("Parent prompt.", "general-purpose") }), undefined);
 	});
 
 	it("keeps everything after the tag when the environment block is missing", () => {
 		const preamble = `<active_agent name="pete"/>\n\nYou are a pi sub-agent (new wording).\n\nYou are pete.`;
-		assert.deepEqual(extractSubagentPrompt(preamble), {
+		assert.deepEqual(extractSubagentPrompt({ preamble }), {
 			name: "pete",
 			text: "You are a pi sub-agent (new wording).\n\nYou are pete.",
 			headerMatched: false,
 		});
+	});
+});
+
+// What Pi sends when a before_agent_start handler forces the prompt: the
+// preamble, Pi's tagged sections, then pi-compat's startup context block.
+const SKILLS_SECTION = "<skills>\nThe following skills provide specialized instructions for specific tasks.\n<available_skills>\n</available_skills>\n</skills>";
+const CWD_SECTION = "<cwd>\n/repo\n</cwd>";
+const CONTEXT_BLOCK = "<project_context>\n\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/repo/CLAUDE.md\">\nRepo rules.\n</project_instructions>\n\n</project_context>";
+const flat = (preamble, ...sections) => [preamble, ...sections].join("\n\n");
+
+describe("extractSubagentPrompt on a flat prompt", () => {
+	it("cuts a replace-mode child at the skills section", () => {
+		const systemPrompt = flat(REPLACE_FIXTURE, SKILLS_SECTION, CWD_SECTION, CONTEXT_BLOCK);
+		assert.deepEqual(extractSubagentPrompt({ systemPrompt }), { name: "pineapple-probe", text: PINEAPPLE_BODY, headerMatched: true });
+	});
+
+	it("cuts at the cwd section when there is no skills section", () => {
+		const parts = ["You are pete. Implement one task.", "# Agent Memory\n\nMemory directory: /repo/.pi/agent-memory-local/pete/", "\n# Preloaded Skill: technique\nUse the loop."];
+		const systemPrompt = flat(replaceMode("pete", ...parts), CWD_SECTION, CONTEXT_BLOCK);
+		assert.equal(extractSubagentPrompt({ systemPrompt }).text, parts.join("\n\n").trim());
+	});
+
+	it("drops the inherited parent prompt and the child's own sections in append mode", () => {
+		const parent = "You are a coding assistant running inside pi.\n\n<tools>\n- read\n</tools>\n\n<project_context>\n\nParent context.\n</project_context>";
+		const systemPrompt = flat(appendMode(parent, "general-purpose", "<workflow_child>\nReturn only the answer.\n</workflow_child>"), SKILLS_SECTION, CWD_SECTION);
+		assert.deepEqual(extractSubagentPrompt({ systemPrompt }), {
+			name: "general-purpose",
+			text: "<workflow_child>\nReturn only the answer.\n</workflow_child>",
+			headerMatched: true,
+		});
+	});
+
+	it("returns undefined when no Pi section follows the agent part", () => {
+		assert.equal(extractSubagentPrompt({ systemPrompt: REPLACE_FIXTURE }), undefined);
+	});
+
+	it("prefers the preamble section when both are given", () => {
+		const systemPrompt = flat(replaceMode("other", "Other body."), CWD_SECTION);
+		assert.equal(extractSubagentPrompt({ preamble: REPLACE_FIXTURE, systemPrompt }).name, "pineapple-probe");
 	});
 });
 
