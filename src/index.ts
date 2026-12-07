@@ -1331,7 +1331,8 @@ function updateUsage(output: AssistantMessage, usage: Record<string, number | un
 	if (usage.cache_creation_input_tokens != null) output.usage.cacheWrite = usage.cache_creation_input_tokens;
 	output.usage.totalTokens = output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
 	// `output.model` is the serving model: updateTurnOutputModel records it from
-	// each message before its usage arrives.
+	// message_start, a fallback block, a non-streamed assistant message, or a
+	// model_refusal_fallback system message.
 	const servingCost = servingModelCost(MODELS, model.id, output.model);
 	calculateCost(servingCost ? { ...model, cost: servingCost } : model, output.usage);
 	const promptTokens = output.usage.input + output.usage.cacheRead + output.usage.cacheWrite;
@@ -1465,6 +1466,9 @@ export function processStreamEvent(
 				partialJson: "", index: event.index,
 			});
 			c.currentPiStream!.push({ type: "toolcall_start", contentIndex: c.turnBlocks.length - 1, partial: c.turnOutput });
+		} else if (event.content_block?.type === "fallback") {
+			// Names the serving model before message_delta brings the usage. Pi has no block for it.
+			updateTurnOutputModel(event.content_block.to?.model);
 		} else {
 			debug("processStreamEvent: unhandled content_block_start type", event.content_block?.type);
 		}
@@ -1666,21 +1670,24 @@ export function processAssistantMessage(message: SDKMessage, model: Model<any>, 
     appendMissingToolUsesFromAssistant({ content: assistantMsg.content }, model, customToolNameToPi);
     return;
   }
-	updateTurnOutputModel(assistantMsg.model);
 	if (c.turnSawStreamEvent) {
 		// While streaming, Claude Code yields an assistant message per content block.
-		// This adds any tool_use blocks the stream events missed. It does not end the
-		// Pi message on those: their stop_reason is null until the API message ends,
-		// and closing early would hand Pi one tool call at a time and serialize
-		// parallel calls. message_stop ends the turn. The stop_reason check closes
-		// only on an assistant message that carries a stop reason, which current
-		// Claude Code does not send on streamed turns.
+		// These messages can name the requested model, so this branch does not call
+		// updateTurnOutputModel; turnOutput.model keeps the value message_start or
+		// a fallback block set. This branch adds any tool_use blocks the stream
+		// events missed. It does not end the Pi message on those: their stop_reason
+		// is null until the API message ends, and closing early would hand Pi one
+		// tool call at a time and serialize parallel calls. message_stop ends the
+		// turn. The stop_reason check closes only on an assistant message that
+		// carries a stop reason, which current Claude Code does not send on
+		// streamed turns.
 		if (appendMissingToolUsesFromAssistant(assistantMsg, model, customToolNameToPi)) {
 			c.turnSawToolCall = true;
 			if (assistantMsg.stop_reason !== null) finishToolUseStream();
 		}
 		return;
 	}
+	updateTurnOutputModel(assistantMsg.model);
 	debug(`processAssistantMessage fallback: ${assistantMsg.content.length} blocks, types=${assistantMsg.content.map((b: any) => b.type).join(",")}`);
 	for (const block of assistantMsg.content) {
 		if (block.type === "text" && block.text) {

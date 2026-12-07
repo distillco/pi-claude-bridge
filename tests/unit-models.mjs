@@ -161,6 +161,11 @@ describe("servingModelCost", () => {
 		assert.equal(servingModelCost(models, FABLE_MODEL_ID, undefined), undefined);
 	});
 
+	it("matches a serving id that carries a -YYYYMMDD date suffix", () => {
+		assert.deepEqual(servingModelCost(models, FABLE_MODEL_ID, `${FABLE_FALLBACK_MODEL_ID}-20251001`), opus);
+		assert.equal(servingModelCost(models, FABLE_MODEL_ID, `${FABLE_MODEL_ID}-20251001`), undefined);
+	});
+
 	it("returns undefined for an unknown or unpriced serving model", () => {
 		assert.equal(servingModelCost(models, FABLE_MODEL_ID, "claude-unlisted-9"), undefined);
 		assert.equal(servingModelCost(models, FABLE_MODEL_ID, "claude-unpriced"), undefined);

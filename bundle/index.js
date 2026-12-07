@@ -31581,8 +31581,10 @@ function buildModels(piAiModels) {
   }));
 }
 function servingModelCost(models, requestedId, servingId) {
-  if (!servingId || servingId === requestedId) return void 0;
-  const cost = models.find((m) => m.id === servingId)?.cost;
+  if (!servingId) return void 0;
+  const undatedId = servingId.replace(/-\d{8}$/, "");
+  if (undatedId === requestedId) return void 0;
+  const cost = models.find((m) => m.id === undatedId)?.cost;
   if (!cost || cost.input + cost.output + cost.cacheRead + cost.cacheWrite === 0) return void 0;
   return cost;
 }
@@ -48090,6 +48092,8 @@ function processStreamEvent(message, customToolNameToPi, model) {
         index: event.index
       });
       c.currentPiStream.push({ type: "toolcall_start", contentIndex: c.turnBlocks.length - 1, partial: c.turnOutput });
+    } else if (event.content_block?.type === "fallback") {
+      updateTurnOutputModel(event.content_block.to?.model);
     } else {
       debug("processStreamEvent: unhandled content_block_start type", event.content_block?.type);
     }
@@ -48249,7 +48253,6 @@ function processAssistantMessage(message, model, customToolNameToPi) {
     appendMissingToolUsesFromAssistant({ content: assistantMsg.content }, model, customToolNameToPi);
     return;
   }
-  updateTurnOutputModel(assistantMsg.model);
   if (c.turnSawStreamEvent) {
     if (appendMissingToolUsesFromAssistant(assistantMsg, model, customToolNameToPi)) {
       c.turnSawToolCall = true;
@@ -48257,6 +48260,7 @@ function processAssistantMessage(message, model, customToolNameToPi) {
     }
     return;
   }
+  updateTurnOutputModel(assistantMsg.model);
   debug(`processAssistantMessage fallback: ${assistantMsg.content.length} blocks, types=${assistantMsg.content.map((b) => b.type).join(",")}`);
   for (const block of assistantMsg.content) {
     if (block.type === "text" && block.text) {
