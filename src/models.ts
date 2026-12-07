@@ -147,6 +147,20 @@ export function buildModels<T extends { id: string; [key: string]: any }>(piAiMo
 		}));
 }
 
+type Cost = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+/** Claude Code can serve a call on another model than the one requested, such
+ * as Opus when Fable is overloaded. Returns the serving model's price when
+ * `models` lists that id with a nonzero price, so the call is recorded at what
+ * it cost. Otherwise returns `undefined` and the caller keeps the requested
+ * model's price. */
+export function servingModelCost(models: Array<{ id: string; cost?: Cost }>, requestedId: string, servingId: string | undefined): Cost | undefined {
+	if (!servingId || servingId === requestedId) return undefined;
+	const cost = models.find((m) => m.id === servingId)?.cost;
+	if (!cost || cost.input + cost.output + cost.cacheRead + cost.cacheWrite === 0) return undefined;
+	return cost;
+}
+
 export function resolveModelId(models: Array<{ id: string }>, input: string): string {
 	const lower = input.toLowerCase();
 	// Exact IDs win before substring shortcuts: "claude-opus-5" is a substring of

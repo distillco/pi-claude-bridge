@@ -5,7 +5,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { FABLE_FALLBACK_MODEL_ID, FABLE_MODEL_ID, MODEL_IDS_IN_ORDER, buildModels, fallbackModelForPrimaryModel, modelDisplayName, resolveModelId } from "../src/models.js";
+import { FABLE_FALLBACK_MODEL_ID, FABLE_MODEL_ID, MODEL_IDS_IN_ORDER, buildModels, fallbackModelForPrimaryModel, modelDisplayName, resolveModelId, servingModelCost } from "../src/models.js";
 
 // Simulated pi-ai registry entry — extra fields mimic the ones pi-ai exposes
 // that must not leak into the provider-registered MODELS array.
@@ -140,5 +140,29 @@ describe("modelDisplayName", () => {
 		assert.equal(modelDisplayName("claude-opus-5"), "Opus 5");
 		assert.equal(modelDisplayName("claude-opus-4-8"), "Opus 4.8");
 		assert.equal(modelDisplayName("claude-unknown-9"), "claude-unknown-9");
+	});
+});
+
+describe("servingModelCost", () => {
+	const opus = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
+	const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+	const models = [
+		{ id: FABLE_MODEL_ID, cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 } },
+		{ id: FABLE_FALLBACK_MODEL_ID, cost: opus },
+		{ id: "claude-unpriced", cost: zero },
+	];
+
+	it("returns the serving model's price for a Fable request that Opus serves", () => {
+		assert.deepEqual(servingModelCost(models, FABLE_MODEL_ID, FABLE_FALLBACK_MODEL_ID), opus);
+	});
+
+	it("returns undefined when the requested model serves the call", () => {
+		assert.equal(servingModelCost(models, FABLE_MODEL_ID, FABLE_MODEL_ID), undefined);
+		assert.equal(servingModelCost(models, FABLE_MODEL_ID, undefined), undefined);
+	});
+
+	it("returns undefined for an unknown or unpriced serving model", () => {
+		assert.equal(servingModelCost(models, FABLE_MODEL_ID, "claude-unlisted-9"), undefined);
+		assert.equal(servingModelCost(models, FABLE_MODEL_ID, "claude-unpriced"), undefined);
 	});
 });

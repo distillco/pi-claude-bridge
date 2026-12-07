@@ -11,7 +11,7 @@ import { resolve as pathResolve } from "path";
 import { homedir } from "os";
 import { delimiter, dirname, join } from "path";
 import { PROVIDER_ID, messageContentToText, convertPiMessages, toLegacyContext } from "./convert.js";
-import { buildModels, fallbackModelForPrimaryModel, modelDisplayName } from "./models.js";
+import { buildModels, fallbackModelForPrimaryModel, modelDisplayName, servingModelCost } from "./models.js";
 import { MCP_SERVER_NAME, MCP_TOOL_PREFIX, extractSkillsBlock } from "./skills.js";
 import { verifyWrittenSession as _verifyWrittenSession } from "./session-verify.js";
 import { extractAllToolResults as _extractAllToolResults, extractInjectedUserMessages, takeSteeredInput, withSteeredUserText, type McpResult } from "./extract-tool-results.js";
@@ -1330,10 +1330,13 @@ function updateUsage(output: AssistantMessage, usage: Record<string, number | un
 	if (usage.cache_read_input_tokens != null) output.usage.cacheRead = usage.cache_read_input_tokens;
 	if (usage.cache_creation_input_tokens != null) output.usage.cacheWrite = usage.cache_creation_input_tokens;
 	output.usage.totalTokens = output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
-	calculateCost(model, output.usage);
+	// `output.model` is the serving model: updateTurnOutputModel records it from
+	// each message before its usage arrives.
+	const servingCost = servingModelCost(MODELS, model.id, output.model);
+	calculateCost(servingCost ? { ...model, cost: servingCost } : model, output.usage);
 	const promptTokens = output.usage.input + output.usage.cacheRead + output.usage.cacheWrite;
 	const cachePct = promptTokens > 0 ? Math.round(output.usage.cacheRead / promptTokens * 100) : 0;
-	debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id}`);
+	debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id} pricedAt=${servingCost ? output.model : model.id}`);
 }
 
 // --- Effort level mapping ---
