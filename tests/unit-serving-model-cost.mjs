@@ -165,10 +165,23 @@ describe("model reselect after a served-by-fallback message", () => {
 		assert.equal(needsModelReselect(branch, fable), false);
 	});
 
-	it("does not reselect a model from another provider", () => {
+	it("does not reselect when the selected model is from another provider", () => {
 		messageStart(OPUS_ID);
 		const branch = [userEntry, messageEntry(ctx().turnOutput)];
 		assert.equal(needsModelReselect(branch, { ...fable, provider: "anthropic" }), false);
+	});
+
+	it("does not reselect after a message from another provider", () => {
+		messageStart(OPUS_ID);
+		const branch = [userEntry, messageEntry({ ...ctx().turnOutput, provider: "anthropic" })];
+		assert.equal(needsModelReselect(branch, fable), false);
+	});
+
+	// Pi restores a model by exact id and the bridge lists only undated ids, so a
+	// dated id on the last message needs the selected model recorded again.
+	it("reselects when the selected model served the call under a dated id", () => {
+		messageStart(`${fable.id}-20260101`);
+		assert.equal(needsModelReselect([userEntry, messageEntry(ctx().turnOutput)], fable), true);
 	});
 });
 

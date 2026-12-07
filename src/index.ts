@@ -1345,7 +1345,10 @@ function updateUsage(output: AssistantMessage, usage: Record<string, number | un
  * the branch, whichever is later (`getBranchSelection`). A bridge message names
  * the model that served it, so a Fable call that Opus served would reopen the
  * session on Opus. Returns false when a `model_change` comes after the last
- * assistant message, because Pi restores that one. */
+ * assistant message, because Pi restores that one. A dated serving id such as
+ * `claude-haiku-4-5-20251001` also counts as another model: Pi looks the id up
+ * exactly and the bridge lists only undated ids, so the session could not
+ * restore it. */
 export function needsModelReselect(branch: ReadonlyArray<any>, selected: Model<any> | undefined): boolean {
 	if (selected?.provider !== PROVIDER_ID) return false;
 	for (let i = branch.length - 1; i >= 0; i--) {
