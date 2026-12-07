@@ -15,8 +15,9 @@ const fable = {
 	id: "claude-fable-5",
 	cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
 };
-// The bridge's model list takes Opus 4.7's price from the installed pi-ai.
-const OPUS_ID = "claude-opus-4-7";
+// Opus 4.8 serves Fable requests when Fable is overloaded. The bridge's model
+// list takes its price from the installed pi-ai.
+const OPUS_ID = "claude-opus-4-8";
 const opusCost = getModels("anthropic").find((m) => m.id === OPUS_ID).cost;
 const usage = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 
