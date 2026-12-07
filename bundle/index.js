@@ -31451,7 +31451,8 @@ function toLegacyContext(context) {
     ...context,
     systemPrompt: promptParts.join("\n\n"),
     tools: [...tools.values()],
-    messages: messages.filter((m) => m.role !== "system")
+    messages: messages.filter((m) => m.role !== "system"),
+    preamble: sections.get("preamble")
   };
 }
 
@@ -32356,6 +32357,40 @@ function xmlBlock(tag, attrs, content, escapeContent = true) {
   return `<${tag}${attrText}>
 ${body}
 </${tag}>`;
+}
+
+// src/subagent-prompt.ts
+var ACTIVE_AGENT = /^<active_agent name="([^"]+)"\/>$/gm;
+var REPLACE_HEADER = /^\s*You are a pi coding agent sub-agent\.\nYou have been invoked to handle a specific task autonomously\.\s*/;
+var ENV_BLOCK = /^\s*# Environment\n(?:[^\n]*\n){0,4}?Platform: [^\n]*/;
+var PI_SECTION_AFTER_PREAMBLE = /\n\n<(?:addendum|project_context|skills|cwd)>\n/;
+function extractSubagentPrompt({ preamble, systemPrompt }) {
+  const source = preamble ?? systemPrompt;
+  if (!source) return void 0;
+  let last;
+  for (const match of source.matchAll(ACTIVE_AGENT)) last = match;
+  if (!last) return void 0;
+  let afterTag = source.slice(last.index + last[0].length);
+  if (preamble === void 0) {
+    const end = PI_SECTION_AFTER_PREAMBLE.exec(afterTag);
+    if (!end) return void 0;
+    afterTag = afterTag.slice(0, end.index);
+  }
+  const afterHeader = afterTag.replace(REPLACE_HEADER, "");
+  const env = ENV_BLOCK.exec(afterHeader);
+  const headerMatched = env !== null;
+  const text = (headerMatched ? afterHeader.slice(env[0].length) : afterTag).trim();
+  if (!text) return void 0;
+  return { name: last[1], text, headerMatched };
+}
+function subagentPromptBlock({ name, text }) {
+  return [
+    `<pi_subagent name="${escapeXmlAttr(name)}">`,
+    `This session is the ${name} subagent. Its definition follows. Where it conflicts with the general guidance above, follow the definition.`,
+    "",
+    text,
+    "</pi_subagent>"
+  ].join("\n");
 }
 
 // node_modules/zod/v4/classic/external.js
@@ -48461,7 +48496,15 @@ function streamForSession(model, context, options) {
   const agentsAppend = appendSystemPrompt ? extractAgentsAppend() : void 0;
   const skillsAppend = appendSystemPrompt ? extractSkillsBlock(context.systemPrompt) : void 0;
   const promptContextAppend = buildPromptContextAppend(context.systemPrompt, cwd, bridgeConfig.promptContext ?? {});
-  const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text].filter((part) => Boolean(part));
+  const subagentPrompt = extractSubagentPrompt({ preamble: context.preamble, systemPrompt: context.systemPrompt });
+  if (subagentPrompt && !subagentPrompt.headerMatched) {
+    debug(`provider: subagent ${subagentPrompt.name} prompt has no environment block; forwarding everything after <active_agent>`);
+  }
+  if (!subagentPrompt && (context.preamble ?? context.systemPrompt)?.includes("<active_agent name=")) {
+    debug(`provider: subagent prompt not forwarded: the agent part is empty, or no Pi section marks its end (preamble section ${context.preamble === void 0 ? "absent" : "present"})`);
+  }
+  const subagentAppend = subagentPrompt ? subagentPromptBlock(subagentPrompt) : void 0;
+  const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text, subagentAppend].filter((part) => Boolean(part));
   const systemPromptAppend = appendParts.length > 0 ? appendParts.join("\n\n") : void 0;
   const settingSources = providerSettings.settingSources ?? (appendSystemPrompt ? [] : ["user", "project"]);
   const strictMcpConfigEnabled = !appendSystemPrompt && providerSettings.strictMcpConfig !== false;
@@ -48503,7 +48546,7 @@ function streamForSession(model, context, options) {
     `model=${model.id} msgs=${context.messages.length} tools=${mcpTools.length}`,
     `resume=${resumeSessionId?.slice(0, 8) ?? "none"} effort=${effort ?? "default"}`,
     `fallback=${fallbackModel ?? "none"}`,
-    `appendSys=${appendSystemPrompt} promptCtx=${promptContextAppend.labels.join(",") || "none"} strictMcp=${strictMcpConfigEnabled} fastMode=${providerSettings.fastMode === true}`,
+    `appendSys=${appendSystemPrompt} promptCtx=${promptContextAppend.labels.join(",") || "none"} subagent=${subagentPrompt?.name ?? "none"} strictMcp=${strictMcpConfigEnabled} fastMode=${providerSettings.fastMode === true}`,
     `claudeExec=${claudeExecutablePreflight ? `${claudeExecutablePreflight.fileType}:${claudeExecutablePreflight.path}` : "sdk-default"}`,
     `prompt=${promptText.slice(0, 60)}${promptBlocks ? " [+images]" : ""}`
   );

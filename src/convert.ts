@@ -216,10 +216,13 @@ type LegacyContextLike<TMessage, TTool> = {
  * messages into `systemPrompt`/`tools` and drop them from `messages`. Older Pi
  * contexts carry no system messages and pass through unchanged.
  *
+ * Also returns the current `preamble` section on its own: a pi-subagents child
+ * keeps its agent prompt there, and joining the sections loses where it ends.
+ *
  * Mirrors pi-ai's getCurrentSystemPrompt/getCurrentTools; reimplemented here
  * because pi-ai releases before 0.86 do not export them.
  */
-export function toLegacyContext<TContext extends LegacyContextLike<any, any>>(context: TContext): TContext {
+export function toLegacyContext<TContext extends LegacyContextLike<any, any>>(context: TContext): TContext & { preamble?: string } {
 	const messages = context.messages as Array<{ role: string }>;
 	if (!messages.some((m) => m.role === "system")) return context;
 	const content: string[] = [];
@@ -246,5 +249,6 @@ export function toLegacyContext<TContext extends LegacyContextLike<any, any>>(co
 		systemPrompt: promptParts.join("\n\n"),
 		tools: [...tools.values()],
 		messages: messages.filter((m) => m.role !== "system"),
+		preamble: sections.get("preamble"),
 	};
 }

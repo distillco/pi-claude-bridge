@@ -144,7 +144,7 @@ export function buildPromptContextAppend(systemPrompt: string | undefined, cwd: 
 	};
 }
 
-function escapeXmlAttr(value: string): string {
+export function escapeXmlAttr(value: string): string {
 	return value
 		.replace(/&/g, "&amp;")
 		.replace(/"/g, "&quot;")

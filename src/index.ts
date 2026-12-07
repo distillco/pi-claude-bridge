@@ -20,6 +20,7 @@ import { findUnpairedToolUses, summarizeMissingToolNames, type MissingToolResult
 import { loadConfig, normalizeEffortLevel, recordProjectTrust, type Config } from "./config.js";
 import { extractAgentsAppend } from "./agents-md.js";
 import { buildPromptContextAppend } from "./prompt-context.js";
+import { extractSubagentPrompt, subagentPromptBlock } from "./subagent-prompt.js";
 import { jsonSchemaToZodShape } from "./typebox-to-zod.js";
 import { publishToolProgress } from "./tool-progress.js";
 
@@ -1838,7 +1839,7 @@ export function streamClaudeAgentSdk(model: Model<any>, rawContext: Context, opt
     () => streamForSession(model, context, options), true);
 }
 
-function streamForSession(model: Model<any>, context: Context, options?: SimpleStreamOptions): AssistantMessageEventStream {
+function streamForSession(model: Model<any>, context: Context & { preamble?: string }, options?: SimpleStreamOptions): AssistantMessageEventStream {
 	const stream = newAssistantMessageEventStream();
 
 	// DEBUG: trace followUp message triggering
@@ -1993,7 +1994,17 @@ function streamForSession(model: Model<any>, context: Context, options?: SimpleS
 	const agentsAppend = appendSystemPrompt ? extractAgentsAppend() : undefined;
 	const skillsAppend = appendSystemPrompt ? extractSkillsBlock(context.systemPrompt) : undefined;
 	const promptContextAppend = buildPromptContextAppend(context.systemPrompt, cwd, bridgeConfig.promptContext ?? {});
-	const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text].filter((part): part is string => Boolean(part));
+	// A pi-subagents child's own prompt (agent body, memory, preloaded skills) lives only in
+	// Pi's preamble. Forward it whatever appendSystemPrompt says: Claude Code cannot load it itself.
+	const subagentPrompt = extractSubagentPrompt({ preamble: context.preamble, systemPrompt: context.systemPrompt });
+	if (subagentPrompt && !subagentPrompt.headerMatched) {
+		debug(`provider: subagent ${subagentPrompt.name} prompt has no environment block; forwarding everything after <active_agent>`);
+	}
+	if (!subagentPrompt && (context.preamble ?? context.systemPrompt)?.includes("<active_agent name=")) {
+		debug(`provider: subagent prompt not forwarded: the agent part is empty, or no Pi section marks its end (preamble section ${context.preamble === undefined ? "absent" : "present"})`);
+	}
+	const subagentAppend = subagentPrompt ? subagentPromptBlock(subagentPrompt) : undefined;
+	const appendParts = [agentsAppend, skillsAppend, promptContextAppend.text, subagentAppend].filter((part): part is string => Boolean(part));
 	const systemPromptAppend = appendParts.length > 0 ? appendParts.join("\n\n") : undefined;
 
 	// Filesystem settings: with appendSystemPrompt=true (default) the bridge forwards
@@ -2064,7 +2075,7 @@ function streamForSession(model: Model<any>, context: Context, options?: SimpleS
 		`model=${model.id} msgs=${context.messages.length} tools=${mcpTools.length}`,
 		`resume=${resumeSessionId?.slice(0, 8) ?? "none"} effort=${effort ?? "default"}`,
 		`fallback=${fallbackModel ?? "none"}`,
-		`appendSys=${appendSystemPrompt} promptCtx=${promptContextAppend.labels.join(",") || "none"} strictMcp=${strictMcpConfigEnabled} fastMode=${providerSettings.fastMode === true}`,
+		`appendSys=${appendSystemPrompt} promptCtx=${promptContextAppend.labels.join(",") || "none"} subagent=${subagentPrompt?.name ?? "none"} strictMcp=${strictMcpConfigEnabled} fastMode=${providerSettings.fastMode === true}`,
 		`claudeExec=${claudeExecutablePreflight ? `${claudeExecutablePreflight.fileType}:${claudeExecutablePreflight.path}` : "sdk-default"}`,
 		`prompt=${promptText.slice(0, 60)}${promptBlocks ? " [+images]" : ""}`);
 
