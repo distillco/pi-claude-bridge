@@ -7,7 +7,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { getModels } from "@earendil-works/pi-ai";
-import { needsModelReselect, processAssistantMessage, processStreamEvent } from "../src/index.ts";
+import bridgeExtension, { needsModelReselect, processAssistantMessage, processStreamEvent } from "../src/index.ts";
 import { ctx, resetStack } from "../src/query-state.ts";
 
 const fable = {
@@ -169,5 +169,55 @@ describe("model reselect after a served-by-fallback message", () => {
 		messageStart(OPUS_ID);
 		const branch = [userEntry, messageEntry(ctx().turnOutput)];
 		assert.equal(needsModelReselect(branch, { ...fable, provider: "anthropic" }), false);
+	});
+});
+
+// The agent_end handler records the selected model again and keeps the
+// session's thinking level, which setModel resets to the model's default.
+describe("agent_end model reselect", () => {
+	const handlers = new Map();
+	const calls = [];
+	let setModelResult = true;
+	const fakePi = {
+		on: (name, handler) => handlers.set(name, handler),
+		registerCommand() {},
+		registerProvider() {},
+		appendEntry() {},
+		getThinkingLevel: () => { calls.push(["getThinkingLevel"]); return "high"; },
+		setThinkingLevel: (level) => calls.push(["setThinkingLevel", level]),
+		setModel: async (model) => { calls.push(["setModel", model.id]); return setModelResult; },
+	};
+	bridgeExtension(fakePi);
+
+	const host = (branch) => ({
+		model: fable,
+		ui: { notify() {} },
+		sessionManager: { getSessionId: () => "agent-end-test", getBranch: () => branch },
+	});
+	const fallbackBranch = [
+		{ type: "model_change", provider: "claude-bridge", modelId: fable.id },
+		{ type: "message", message: { role: "assistant", provider: "claude-bridge", model: OPUS_ID } },
+	];
+
+	beforeEach(() => {
+		calls.length = 0;
+		setModelResult = true;
+	});
+
+	it("reselects the model and restores the thinking level after a fallback", async () => {
+		await handlers.get("agent_end")({ type: "agent_end" }, host(fallbackBranch));
+		assert.deepEqual(calls, [["getThinkingLevel"], ["setModel", fable.id], ["setThinkingLevel", "high"]]);
+	});
+
+	it("leaves the session alone when the selected model served the last call", async () => {
+		const branch = [{ type: "message", message: { role: "assistant", provider: "claude-bridge", model: fable.id } }];
+		await handlers.get("agent_end")({ type: "agent_end" }, host(branch));
+		assert.deepEqual(calls, []);
+	});
+
+	it("leaves the thinking level alone when setModel refuses", async () => {
+		setModelResult = false;
+		await handlers.get("agent_end")({ type: "agent_end" }, host(fallbackBranch));
+		assert.deepEqual(calls, [["getThinkingLevel"], ["setModel", fable.id]]);
 	});
 });
