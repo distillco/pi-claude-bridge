@@ -147,6 +147,24 @@ export function buildModels<T extends { id: string; [key: string]: any }>(piAiMo
 		}));
 }
 
+type Cost = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+/** Claude Code can serve a call on another model than the one requested, such
+ * as Opus when Fable is overloaded. Returns the serving model's price when
+ * `models` lists that id with a nonzero price, so the call is recorded at what
+ * it cost. Otherwise returns `undefined` and the caller keeps the requested
+ * model's price. The API reports dated ids such as `claude-haiku-4-5-20251001`
+ * while `models` lists undated ones, so a trailing `-YYYYMMDD` is dropped
+ * before matching. */
+export function servingModelCost(models: Array<{ id: string; cost?: Cost }>, requestedId: string, servingId: string | undefined): Cost | undefined {
+	if (!servingId) return undefined;
+	const undatedId = servingId.replace(/-\d{8}$/, "");
+	if (undatedId === requestedId) return undefined;
+	const cost = models.find((m) => m.id === undatedId)?.cost;
+	if (!cost || cost.input + cost.output + cost.cacheRead + cost.cacheWrite === 0) return undefined;
+	return cost;
+}
+
 export function resolveModelId(models: Array<{ id: string }>, input: string): string {
 	const lower = input.toLowerCase();
 	// Exact IDs win before substring shortcuts: "claude-opus-5" is a substring of

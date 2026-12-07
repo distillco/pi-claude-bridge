@@ -31580,6 +31580,14 @@ function buildModels(piAiModels) {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...cost }
   }));
 }
+function servingModelCost(models, requestedId, servingId) {
+  if (!servingId) return void 0;
+  const undatedId = servingId.replace(/-\d{8}$/, "");
+  if (undatedId === requestedId) return void 0;
+  const cost = models.find((m) => m.id === undatedId)?.cost;
+  if (!cost || cost.input + cost.output + cost.cacheRead + cost.cacheWrite === 0) return void 0;
+  return cost;
+}
 
 // src/skills.ts
 var MCP_SERVER_NAME = "custom-tools";
@@ -47979,10 +47987,11 @@ function updateUsage(output, usage, model) {
   if (usage.cache_read_input_tokens != null) output.usage.cacheRead = usage.cache_read_input_tokens;
   if (usage.cache_creation_input_tokens != null) output.usage.cacheWrite = usage.cache_creation_input_tokens;
   output.usage.totalTokens = output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
-  calculateCost(model, output.usage);
+  const servingCost = servingModelCost(MODELS, model.id, output.model);
+  calculateCost(servingCost ? { ...model, cost: servingCost } : model, output.usage);
   const promptTokens = output.usage.input + output.usage.cacheRead + output.usage.cacheWrite;
   const cachePct = promptTokens > 0 ? Math.round(output.usage.cacheRead / promptTokens * 100) : 0;
-  debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id}`);
+  debug(`usage: in=${output.usage.input} out=${output.usage.output} cacheRead=${output.usage.cacheRead} cacheWrite=${output.usage.cacheWrite} total=${output.usage.totalTokens} cachePct=${cachePct}% model=${model.id} pricedAt=${servingCost ? output.model : model.id}`);
 }
 var REASONING_TO_EFFORT = {
   minimal: "low",
@@ -48083,6 +48092,8 @@ function processStreamEvent(message, customToolNameToPi, model) {
         index: event.index
       });
       c.currentPiStream.push({ type: "toolcall_start", contentIndex: c.turnBlocks.length - 1, partial: c.turnOutput });
+    } else if (event.content_block?.type === "fallback") {
+      updateTurnOutputModel(event.content_block.to?.model);
     } else {
       debug("processStreamEvent: unhandled content_block_start type", event.content_block?.type);
     }
@@ -48242,7 +48253,6 @@ function processAssistantMessage(message, model, customToolNameToPi) {
     appendMissingToolUsesFromAssistant({ content: assistantMsg.content }, model, customToolNameToPi);
     return;
   }
-  updateTurnOutputModel(assistantMsg.model);
   if (c.turnSawStreamEvent) {
     if (appendMissingToolUsesFromAssistant(assistantMsg, model, customToolNameToPi)) {
       c.turnSawToolCall = true;
@@ -48250,6 +48260,7 @@ function processAssistantMessage(message, model, customToolNameToPi) {
     }
     return;
   }
+  updateTurnOutputModel(assistantMsg.model);
   debug(`processAssistantMessage fallback: ${assistantMsg.content.length} blocks, types=${assistantMsg.content.map((b) => b.type).join(",")}`);
   for (const block of assistantMsg.content) {
     if (block.type === "text" && block.text) {
