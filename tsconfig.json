@@ -16,8 +16,10 @@
     "noImplicitReturns": true,
     // Pi 1.x serves the legacy root API (getModels and friends) at /compat, and its
     // extension loader maps root imports there. tests/lib/pi-compat.mjs does the same at runtime.
+    // Map to compat.js, not compat.d.ts: tsx applies these paths at runtime, and on Node 26 it
+    // would load the .d.ts as a module. tsc still reads the types from the .d.ts beside it.
     "paths": {
-      "@earendil-works/pi-ai": ["./node_modules/@earendil-works/pi-ai/dist/compat.d.ts"]
+      "@earendil-works/pi-ai": ["./node_modules/@earendil-works/pi-ai/dist/compat.js"]
     }
   }
 }
