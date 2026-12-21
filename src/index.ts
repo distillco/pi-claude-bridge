@@ -1246,6 +1246,21 @@ export function mapToolArgs(
 	return result;
 }
 
+// Restates the bash timeout unit in the schema Claude sees, so it sends fewer
+// millisecond values; mapToolArgs converts the ones it still sends.
+const BASH_TIMEOUT_DESCRIPTION =
+	`Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}.`;
+
+export function mcpToolParameters(toolName: string, parameters: unknown): unknown {
+	const schema = parameters as { properties?: Record<string, Record<string, unknown>> } | undefined;
+	const timeout = schema?.properties?.timeout;
+	if (toolName.toLowerCase() !== "bash" || !timeout) return parameters;
+	return {
+		...schema,
+		properties: { ...schema.properties, timeout: { ...timeout, description: BASH_TIMEOUT_DESCRIPTION } },
+	};
+}
+
 // --- Provider helpers: tool resolution ---
 
 // --- Provider helpers: tool bridge ---
@@ -1290,7 +1305,7 @@ function buildMcpServers(tools: Tool[], queryCtx: QueryContext): Record<string, 
 	const mcpTools = tools.map((tool) => ({
 		name: tool.name,
 		description: tool.description,
-		inputSchema: jsonSchemaToZodShape(tool.parameters),
+		inputSchema: jsonSchemaToZodShape(mcpToolParameters(tool.name, tool.parameters)),
 		handler: async (args?: Record<string, unknown>) => {
 			const mappedArgs = mapToolArgs(tool.name, args);
 			const claim = queryCtx.claimToolCall(tool.name, mappedArgs);
