@@ -1217,9 +1217,15 @@ const SDK_KEY_RENAMES: Record<string, Record<string, string>> = {
 	edit:  { file_path: "path", old_string: "oldText", new_string: "newText", old_text: "oldText", new_text: "newText" },
 };
 
+// Claude sends Claude Code's bash timeout in milliseconds, but Pi reads seconds.
+// The model sends both units, so only values at or above this threshold are
+// treated as milliseconds; always dividing would turn `60` into 0.06 s.
+const BASH_TIMEOUT_MS_THRESHOLD = 10_000;
+const BASH_DEFAULT_TIMEOUT_SECONDS = 120;
+
 // Maps SDK tool args to pi tool args via key renaming + pass-through.
 // Pi's own prepareArguments hooks handle any structural transforms (e.g. edit oldText/newText → edits[]).
-function mapToolArgs(
+export function mapToolArgs(
 	toolName: string, args: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
 	const input = args ?? {};
@@ -1229,9 +1235,13 @@ function mapToolArgs(
 		const piKey = renames?.[key] ?? key;
 		if (!(piKey in result)) result[piKey] = value; // first alias wins
 	}
-	// Pi bash has no default timeout; add a safety default
-	if (toolName.toLowerCase() === "bash" && result.timeout == null) {
-		result.timeout = 120;
+	if (toolName.toLowerCase() === "bash") {
+		// Pi bash has no default timeout; add a safety default
+		if (result.timeout == null) {
+			result.timeout = BASH_DEFAULT_TIMEOUT_SECONDS;
+		} else if (typeof result.timeout === "number" && result.timeout >= BASH_TIMEOUT_MS_THRESHOLD) {
+			result.timeout = result.timeout / 1000;
+		}
 	}
 	return result;
 }
