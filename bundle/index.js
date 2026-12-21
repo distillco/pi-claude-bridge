@@ -47906,6 +47906,8 @@ var SDK_KEY_RENAMES = {
   write: { file_path: "path" },
   edit: { file_path: "path", old_string: "oldText", new_string: "newText", old_text: "oldText", new_text: "newText" }
 };
+var BASH_TIMEOUT_MS_THRESHOLD = 1e4;
+var BASH_DEFAULT_TIMEOUT_SECONDS = 120;
 function mapToolArgs(toolName, args) {
   const input = args ?? {};
   const renames = SDK_KEY_RENAMES[toolName.toLowerCase()];
@@ -47914,10 +47916,24 @@ function mapToolArgs(toolName, args) {
     const piKey = renames?.[key] ?? key;
     if (!(piKey in result)) result[piKey] = value;
   }
-  if (toolName.toLowerCase() === "bash" && result.timeout == null) {
-    result.timeout = 120;
+  if (toolName.toLowerCase() === "bash") {
+    if (result.timeout == null) {
+      result.timeout = BASH_DEFAULT_TIMEOUT_SECONDS;
+    } else if (typeof result.timeout === "number" && result.timeout >= BASH_TIMEOUT_MS_THRESHOLD) {
+      result.timeout = result.timeout / 1e3;
+    }
   }
   return result;
+}
+var BASH_TIMEOUT_DESCRIPTION = `Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}. Values of ${BASH_TIMEOUT_MS_THRESHOLD} or more are read as milliseconds, so the longest timeout is ${BASH_TIMEOUT_MS_THRESHOLD - 1} seconds.`;
+function mcpToolParameters(toolName, parameters) {
+  const schema = parameters;
+  const timeout = schema?.properties?.timeout;
+  if (toolName.toLowerCase() !== "bash" || !timeout) return parameters;
+  return {
+    ...schema,
+    properties: { ...schema.properties, timeout: { ...timeout, description: BASH_TIMEOUT_DESCRIPTION } }
+  };
 }
 function resolveMcpTools(context, excludeToolName) {
   const mcpTools = [];
@@ -47940,7 +47956,7 @@ function buildMcpServers(tools, queryCtx) {
   const mcpTools = tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
-    inputSchema: jsonSchemaToZodShape(tool.parameters),
+    inputSchema: jsonSchemaToZodShape(mcpToolParameters(tool.name, tool.parameters)),
     handler: async (args) => {
       const mappedArgs = mapToolArgs(tool.name, args);
       const claim = queryCtx.claimToolCall(tool.name, mappedArgs);
@@ -48928,7 +48944,9 @@ export {
   formatAllowedRateLimitWarning,
   formatResetTimestamp,
   isExtraUsageRequiredMessage,
+  mapToolArgs,
   mapToolName,
+  mcpToolParameters,
   needsModelReselect,
   normalizeRateLimitUtilization,
   preflightClaudeExecutable,

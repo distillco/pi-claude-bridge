@@ -1217,9 +1217,15 @@ const SDK_KEY_RENAMES: Record<string, Record<string, string>> = {
 	edit:  { file_path: "path", old_string: "oldText", new_string: "newText", old_text: "oldText", new_text: "newText" },
 };
 
+// Claude sends Claude Code's bash timeout in milliseconds, but Pi reads seconds.
+// The model sends both units, so only values at or above this threshold are
+// treated as milliseconds; always dividing would turn `60` into 0.06 s.
+const BASH_TIMEOUT_MS_THRESHOLD = 10_000;
+const BASH_DEFAULT_TIMEOUT_SECONDS = 120;
+
 // Maps SDK tool args to pi tool args via key renaming + pass-through.
 // Pi's own prepareArguments hooks handle any structural transforms (e.g. edit oldText/newText → edits[]).
-function mapToolArgs(
+export function mapToolArgs(
 	toolName: string, args: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
 	const input = args ?? {};
@@ -1229,11 +1235,33 @@ function mapToolArgs(
 		const piKey = renames?.[key] ?? key;
 		if (!(piKey in result)) result[piKey] = value; // first alias wins
 	}
-	// Pi bash has no default timeout; add a safety default
-	if (toolName.toLowerCase() === "bash" && result.timeout == null) {
-		result.timeout = 120;
+	if (toolName.toLowerCase() === "bash") {
+		// Pi bash has no default timeout; add a safety default
+		if (result.timeout == null) {
+			result.timeout = BASH_DEFAULT_TIMEOUT_SECONDS;
+		} else if (typeof result.timeout === "number" && result.timeout >= BASH_TIMEOUT_MS_THRESHOLD) {
+			result.timeout = result.timeout / 1000;
+		}
 	}
 	return result;
+}
+
+// Restates the bash timeout unit in the schema Claude sees, so it sends fewer
+// millisecond values; mapToolArgs converts the ones it still sends. It also
+// states the threshold, so Claude does not send a long timeout in seconds
+// (10800 for 3 hours) that mapToolArgs would cut to 10.8 s.
+const BASH_TIMEOUT_DESCRIPTION =
+	`Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}. ` +
+	`Values of ${BASH_TIMEOUT_MS_THRESHOLD} or more are read as milliseconds, so the longest timeout is ${BASH_TIMEOUT_MS_THRESHOLD - 1} seconds.`;
+
+export function mcpToolParameters(toolName: string, parameters: unknown): unknown {
+	const schema = parameters as { properties?: Record<string, Record<string, unknown>> } | undefined;
+	const timeout = schema?.properties?.timeout;
+	if (toolName.toLowerCase() !== "bash" || !timeout) return parameters;
+	return {
+		...schema,
+		properties: { ...schema.properties, timeout: { ...timeout, description: BASH_TIMEOUT_DESCRIPTION } },
+	};
 }
 
 // --- Provider helpers: tool resolution ---
@@ -1280,7 +1308,7 @@ function buildMcpServers(tools: Tool[], queryCtx: QueryContext): Record<string, 
 	const mcpTools = tools.map((tool) => ({
 		name: tool.name,
 		description: tool.description,
-		inputSchema: jsonSchemaToZodShape(tool.parameters),
+		inputSchema: jsonSchemaToZodShape(mcpToolParameters(tool.name, tool.parameters)),
 		handler: async (args?: Record<string, unknown>) => {
 			const mappedArgs = mapToolArgs(tool.name, args);
 			const claim = queryCtx.claimToolCall(tool.name, mappedArgs);
