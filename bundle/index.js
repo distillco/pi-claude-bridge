@@ -47925,7 +47925,7 @@ function mapToolArgs(toolName, args) {
   }
   return result;
 }
-var BASH_TIMEOUT_DESCRIPTION = `Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}.`;
+var BASH_TIMEOUT_DESCRIPTION = `Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}. Values of ${BASH_TIMEOUT_MS_THRESHOLD} or more are read as milliseconds, so the longest timeout is ${BASH_TIMEOUT_MS_THRESHOLD - 1} seconds.`;
 function mcpToolParameters(toolName, parameters) {
   const schema = parameters;
   const timeout = schema?.properties?.timeout;

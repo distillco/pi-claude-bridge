@@ -1247,9 +1247,12 @@ export function mapToolArgs(
 }
 
 // Restates the bash timeout unit in the schema Claude sees, so it sends fewer
-// millisecond values; mapToolArgs converts the ones it still sends.
+// millisecond values; mapToolArgs converts the ones it still sends. It also
+// states the threshold, so Claude does not send a long timeout in seconds
+// (10800 for 3 hours) that mapToolArgs would cut to 10.8 s.
 const BASH_TIMEOUT_DESCRIPTION =
-	`Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}.`;
+	`Timeout in seconds, not milliseconds (120 = 2 minutes). Defaults to ${BASH_DEFAULT_TIMEOUT_SECONDS}. ` +
+	`Values of ${BASH_TIMEOUT_MS_THRESHOLD} or more are read as milliseconds, so the longest timeout is ${BASH_TIMEOUT_MS_THRESHOLD - 1} seconds.`;
 
 export function mcpToolParameters(toolName: string, parameters: unknown): unknown {
 	const schema = parameters as { properties?: Record<string, Record<string, unknown>> } | undefined;

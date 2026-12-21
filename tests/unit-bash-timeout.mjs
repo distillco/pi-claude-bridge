@@ -37,6 +37,7 @@ describe("bash timeout schema description", () => {
 	it("tells Claude the bash timeout is in seconds", () => {
 		const schema = mcpToolParameters("bash", piBashSchema);
 		assert.match(schema.properties.timeout.description, /seconds, not milliseconds/);
+		assert.match(schema.properties.timeout.description, /Values of 10000 or more are read as milliseconds/);
 		assert.equal(schema.properties.timeout.type, "number");
 		assert.deepEqual(schema.properties.command, piBashSchema.properties.command);
 		assert.deepEqual(schema.required, ["command"]);
