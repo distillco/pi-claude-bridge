@@ -36193,6 +36193,15 @@ var MODEL_IDS_IN_ORDER = [
   "claude-haiku-5-5",
   "claude-haiku-4-5"
 ];
+var CLAUDE_5_6_THINKING_LEVELS = {
+  off: null,
+  minimal: null,
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "max"
+};
 var FALLBACK_MODELS = {
   [FABLE_5_2_MODEL_ID]: {
     id: FABLE_5_2_MODEL_ID,
@@ -36225,7 +36234,7 @@ var FALLBACK_MODELS = {
     id: "claude-opus-5-6",
     name: "Claude Opus 5.6",
     reasoning: true,
-    thinkingLevelMap: { xhigh: "xhigh" },
+    thinkingLevelMap: CLAUDE_5_6_THINKING_LEVELS,
     input: ["text", "image"],
     contextWindow: 1e6,
     maxTokens: 128e3
@@ -36252,7 +36261,7 @@ var FALLBACK_MODELS = {
     id: "claude-sonnet-5-6",
     name: "Claude Sonnet 5.6",
     reasoning: true,
-    thinkingLevelMap: { xhigh: "xhigh" },
+    thinkingLevelMap: CLAUDE_5_6_THINKING_LEVELS,
     input: ["text", "image"],
     contextWindow: 1e6,
     maxTokens: 128e3
@@ -52756,7 +52765,8 @@ var REASONING_TO_EFFORT = {
   low: "low",
   medium: "medium",
   high: "high",
-  xhigh: "max"
+  xhigh: "max",
+  max: "max"
 };
 function normalizeEffortOverrideModelKey(value) {
   const key = value.trim().toLowerCase();

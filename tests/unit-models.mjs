@@ -5,6 +5,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { FABLE_FALLBACK_MODEL_ID, FABLE_MODEL_ID, MODEL_IDS_IN_ORDER, buildModels, fallbackModelForPrimaryModel, modelDisplayName, resolveModelId, servingModelCost } from "../src/models.js";
 
 // Simulated pi-ai registry entry — extra fields mimic the ones pi-ai exposes
@@ -42,7 +43,7 @@ describe("MODELS projection", () => {
 	it("fills bridge-owned future IDs missing from pi-ai and drops unknown missing IDs", () => {
 		const models = buildModels([mockPiAiModel("claude-haiku-4-5")]);
 		assert.deepEqual(models.map((m) => m.id), ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5"]);
-		for (const [id, name] of [["claude-fable-5-2", "Claude Fable 5.2"], ["claude-fable-5-1", "Claude Fable 5.1"], ["claude-opus-5-6", "Claude Opus 5.6"], ["claude-opus-5-5", "Claude Opus 5.5"], ["claude-opus-5", "Claude Opus 5"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-sonnet-5", "Claude Sonnet 5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]]) {
+		for (const [id, name] of [["claude-fable-5-2", "Claude Fable 5.2"], ["claude-fable-5-1", "Claude Fable 5.1"], ["claude-opus-5-5", "Claude Opus 5.5"], ["claude-opus-5", "Claude Opus 5"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-sonnet-5", "Claude Sonnet 5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]]) {
 			const m = models.find((model) => model.id === id);
 			assert.equal(m?.name, name);
 			assert.equal(m?.contextWindow, 1000000);
@@ -52,6 +53,17 @@ describe("MODELS projection", () => {
 		assert.equal(models.find((m) => m.id === "claude-fable-5")?.name, "Claude Fable 5");
 		assert.equal(models.find((m) => m.id === "claude-fable-5")?.contextWindow, 1000000);
 		assert.equal(models.find((m) => m.id === "claude-opus-4-8")?.maxTokens, 128000);
+	});
+
+	it("gives the 5.6 fallback entries the same thinking levels pi-ai gives 5.5", () => {
+		const models = buildModels([]);
+		for (const [id, name] of [["claude-opus-5-6", "Claude Opus 5.6"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"]]) {
+			const m = models.find((model) => model.id === id);
+			assert.equal(m?.name, name);
+			assert.equal(m?.contextWindow, 1000000);
+			assert.equal(m?.maxTokens, 128000);
+			assert.deepEqual(getSupportedThinkingLevels(m), ["low", "medium", "high", "xhigh", "max"]);
+		}
 	});
 
 	it("prefers pi-ai metadata over bridge fallback metadata", () => {
