@@ -106,7 +106,7 @@
         {
           "key": "forceEffort",
           "label": "Force Claude effort",
-          "description": "Send this Claude Code effort for all claude-bridge requests, whatever Pi's thinking level is. none keeps Pi's selected level.",
+          "description": "Send this Claude Code effort, whatever Pi's thinking level is. none keeps Pi's selected level. A matching entry in Model effort overrides, including *, takes precedence.",
           "type": "enum",
           "enumValues": [
             "none",

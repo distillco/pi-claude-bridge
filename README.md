@@ -69,7 +69,7 @@ In a pi-subagents child, the bridge always forwards the agent's own prompt (its 
 | Strict MCP config | Block filesystem MCP auto-loads; Pi owns tools. |
 | Allow extra usage helper | Let the bridge launch Claude Code's `/extra-usage` flow when extra usage is required. |
 | Fast mode | Enable Claude Code fast mode for bridge requests when the selected model supports it. |
-| Force Claude effort | Override Pi's thinking-level mapping for every claude-bridge request. `none` keeps Pi's selected level; `max` sends Claude Code `--effort max`. |
+| Force Claude effort | Send this Claude Code effort, whatever Pi's thinking level is. `none` keeps Pi's selected level; `max` sends Claude Code `--effort max`. A matching entry in Model effort overrides, including `*`, takes precedence. |
 | Model effort overrides | JSON object mapping model IDs to Claude Code efforts, e.g. `{"claude-opus-5-6":"max"}`. |
 | Claude executable path | Explicit `claude` binary path; empty auto-detects. |
 
