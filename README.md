@@ -20,12 +20,12 @@ Restart Pi after installation.
 
 ## Highlights
 
-- `claude-bridge/claude-fable-5-2`, Fable 5.1, Fable 5, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Sonnet, and Haiku in `/model`.
+- `claude-bridge/claude-fable-5-2`, Fable 5.1, Fable 5, Opus 5.6, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Opus 4.6, Sonnet, and Haiku in `/model`.
 - Pi tool calls run on Pi; Claude Code handles reasoning.
 - Tool-use turns block until Pi-delivered tool results reach Claude Code, including persistent subagent panes.
 - Session continuity across normal turns, `/compact`, tree navigation, and abort recovery.
 - Thinking-level forwarding with summarized Opus thinking display.
-- Optional Claude effort overrides (`xhigh` → `max` for Opus 4.8).
+- Optional Claude effort overrides, for every model or per model.
 - MCP isolation and Claude cloud-MCP suppression to keep tokens lean.
 - Opt-in forwarding of `APPEND_SYSTEM.md` and recognized Pi prompt hooks.
 - **Concurrent-task isolation**: per-turn `AsyncLocalStorage` context so multiple concurrent tasks in one process don't corrupt each other's query state.
@@ -69,8 +69,8 @@ In a pi-subagents child, the bridge always forwards the agent's own prompt (its 
 | Strict MCP config | Block filesystem MCP auto-loads; Pi owns tools. |
 | Allow extra usage helper | Let the bridge launch Claude Code's `/extra-usage` flow when extra usage is required. |
 | Fast mode | Enable Claude Code fast mode for bridge requests when the selected model supports it. |
-| Force Claude effort | Override Pi's thinking-level mapping for every claude-bridge request. `none` keeps Pi's selected level; `max` sends Claude Code `--effort max`. |
-| Model effort overrides | JSON object mapping model IDs to Claude Code efforts, e.g. `{"claude-opus-4-8":"max"}`. |
+| Force Claude effort | Send this Claude Code effort, whatever Pi's thinking level is. `none` keeps Pi's selected level; `max` sends Claude Code `--effort max`. A matching entry in Model effort overrides, including `*`, takes precedence. |
+| Model effort overrides | JSON object mapping model IDs to Claude Code efforts, e.g. `{"claude-opus-5-6":"max"}`. |
 | Claude executable path | Explicit `claude` binary path; empty auto-detects. |
 
 ## Debugging

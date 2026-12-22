@@ -8,9 +8,8 @@
 # Rate limit: the usage endpoint is aggressively limited — don't run repeatedly.
 #
 # Usage: tests/usage-test.sh [model] [turns]
-#   model: claude-haiku-4-5 (default), claude-fable-5, claude-opus-4-8,
-#          claude-opus-4-7, claude-opus-4-6, claude-sonnet-5-5,
-#          claude-sonnet-5, claude-sonnet-4-6, claude-haiku-5-5
+#   model: claude-haiku-4-5 (default), or any other id in MODEL_IDS_IN_ORDER
+#          (src/models.ts)
 #   turns: number of conversation turns (default: 10)
 
 source "$(dirname "$0")/lib/bash-setup.sh"
@@ -36,18 +35,6 @@ get_usage() {
     -H "anthropic-beta: oauth-2025-04-20" \
     "https://api.anthropic.com/api/oauth/usage"
 }
-
-# --- Map model to Claude Code model ID ---
-# Claude Code uses different model IDs than the bridge.
-case "$MODEL" in
-  claude-fable-5)     CC_MODEL="claude-fable-5" ;;
-  claude-haiku-4-5)   CC_MODEL="claude-haiku-4-5" ;;
-  claude-opus-4-8)    CC_MODEL="claude-opus-4-8" ;;
-  claude-opus-4-7)    CC_MODEL="claude-opus-4-7" ;;
-  claude-sonnet-4-6)  CC_MODEL="claude-sonnet-4-6" ;;
-  claude-opus-4-6)    CC_MODEL="claude-opus-4-6" ;;
-  *)                  CC_MODEL="$MODEL" ;;
-esac
 
 # --- Build prompts ---
 # Same prompts for both paths. Mix of text-only and tool-use.
@@ -214,7 +201,7 @@ for p in "${PROMPTS[@]}"; do
   TURN_B=$((TURN_B + 1))
   TURN_FILE="$LOGDIR/usage-test-direct-turn${TURN_B}.json"
 
-  CLAUDE_ARGS=(--model "$CC_MODEL" --output-format json -p "$p" --permission-mode bypassPermissions)
+  CLAUDE_ARGS=(--model "$MODEL" --output-format json -p "$p" --permission-mode bypassPermissions)
   if [ -n "$RESUME_ID" ]; then
     CLAUDE_ARGS+=(--resume "$RESUME_ID")
   fi

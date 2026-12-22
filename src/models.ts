@@ -18,11 +18,13 @@ export const MODEL_IDS_IN_ORDER = [
 	FABLE_5_2_MODEL_ID,
 	FABLE_5_1_MODEL_ID,
 	FABLE_MODEL_ID,
+	"claude-opus-5-6",
 	"claude-opus-5-5",
 	"claude-opus-5",
 	FABLE_FALLBACK_MODEL_ID,
 	"claude-opus-4-7",
 	"claude-opus-4-6",
+	"claude-sonnet-5-6",
 	"claude-sonnet-5-5",
 	"claude-sonnet-5",
 	"claude-sonnet-4-6",
@@ -39,6 +41,12 @@ type BridgeModelMetadata = {
 	contextWindow: number;
 	maxTokens: number;
 	cost?: undefined;
+};
+
+// The map pi-ai gives Opus 5.5 and Sonnet 5.5. Pi offers `xhigh` and `max` only
+// when they are mapped, and hides a level mapped to null.
+const CLAUDE_5_6_THINKING_LEVELS = {
+	off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max",
 };
 
 const FALLBACK_MODELS: Record<string, BridgeModelMetadata> = {
@@ -69,6 +77,15 @@ const FALLBACK_MODELS: Record<string, BridgeModelMetadata> = {
 		contextWindow: 1000000,
 		maxTokens: 128000,
 	},
+	"claude-opus-5-6": {
+		id: "claude-opus-5-6",
+		name: "Claude Opus 5.6",
+		reasoning: true,
+		thinkingLevelMap: CLAUDE_5_6_THINKING_LEVELS,
+		input: ["text", "image"],
+		contextWindow: 1000000,
+		maxTokens: 128000,
+	},
 	"claude-opus-5-5": {
 		id: "claude-opus-5-5",
 		name: "Claude Opus 5.5",
@@ -83,6 +100,15 @@ const FALLBACK_MODELS: Record<string, BridgeModelMetadata> = {
 		name: "Claude Opus 5",
 		reasoning: true,
 		thinkingLevelMap: { xhigh: "xhigh" },
+		input: ["text", "image"],
+		contextWindow: 1000000,
+		maxTokens: 128000,
+	},
+	"claude-sonnet-5-6": {
+		id: "claude-sonnet-5-6",
+		name: "Claude Sonnet 5.6",
+		reasoning: true,
+		thinkingLevelMap: CLAUDE_5_6_THINKING_LEVELS,
 		input: ["text", "image"],
 		contextWindow: 1000000,
 		maxTokens: 128000,
