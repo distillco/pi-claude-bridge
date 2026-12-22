@@ -36,13 +36,13 @@ describe("MODELS projection", () => {
 
 	it("lists Fable 5.2, 5.1 and 5, then the newest Opus models", () => {
 		const models = buildModels(MODEL_IDS_IN_ORDER.map(mockPiAiModel));
-		assert.deepEqual(models.slice(0, 6).map((m) => m.id), ["claude-fable-5-2", "claude-fable-5-1", FABLE_MODEL_ID, "claude-opus-5-5", "claude-opus-5", FABLE_FALLBACK_MODEL_ID]);
+		assert.deepEqual(models.slice(0, 7).map((m) => m.id), ["claude-fable-5-2", "claude-fable-5-1", FABLE_MODEL_ID, "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", FABLE_FALLBACK_MODEL_ID]);
 	});
 
 	it("fills bridge-owned future IDs missing from pi-ai and drops unknown missing IDs", () => {
 		const models = buildModels([mockPiAiModel("claude-haiku-4-5")]);
-		assert.deepEqual(models.map((m) => m.id), ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5"]);
-		for (const [id, name] of [["claude-fable-5-2", "Claude Fable 5.2"], ["claude-fable-5-1", "Claude Fable 5.1"], ["claude-opus-5-5", "Claude Opus 5.5"], ["claude-opus-5", "Claude Opus 5"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-sonnet-5", "Claude Sonnet 5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]]) {
+		assert.deepEqual(models.map((m) => m.id), ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5"]);
+		for (const [id, name] of [["claude-fable-5-2", "Claude Fable 5.2"], ["claude-fable-5-1", "Claude Fable 5.1"], ["claude-opus-5-6", "Claude Opus 5.6"], ["claude-opus-5-5", "Claude Opus 5.5"], ["claude-opus-5", "Claude Opus 5"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-sonnet-5", "Claude Sonnet 5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]]) {
 			const m = models.find((model) => model.id === id);
 			assert.equal(m?.name, name);
 			assert.equal(m?.contextWindow, 1000000);
@@ -89,16 +89,16 @@ describe("MODELS projection", () => {
 describe("resolveModelId", () => {
 	const models = buildModels(MODEL_IDS_IN_ORDER.map(mockPiAiModel));
 
-	it("opus shortcut resolves to claude-opus-5-5 (first opus in order)", () => {
-		assert.equal(resolveModelId(models, "opus"), "claude-opus-5-5");
+	it("opus shortcut resolves to claude-opus-5-6 (first opus in order)", () => {
+		assert.equal(resolveModelId(models, "opus"), "claude-opus-5-6");
 	});
 
 	it("fable shortcut resolves to claude-fable-5-2 (first fable in order)", () => {
 		assert.equal(resolveModelId(models, "fable"), "claude-fable-5-2");
 	});
 
-	it("sonnet shortcut resolves to claude-sonnet-5-5 (first sonnet in order)", () => {
-		assert.equal(resolveModelId(models, "sonnet"), "claude-sonnet-5-5");
+	it("sonnet shortcut resolves to claude-sonnet-5-6 (first sonnet in order)", () => {
+		assert.equal(resolveModelId(models, "sonnet"), "claude-sonnet-5-6");
 	});
 
 	it("haiku shortcut resolves to claude-haiku-5-5 (first haiku in order)", () => {
@@ -110,8 +110,10 @@ describe("resolveModelId", () => {
 		assert.equal(resolveModelId(models, "claude-fable-5"), "claude-fable-5");
 		assert.equal(resolveModelId(models, "claude-fable-5-1"), "claude-fable-5-1");
 		assert.equal(resolveModelId(models, "claude-opus-5-5"), "claude-opus-5-5");
+		assert.equal(resolveModelId(models, "claude-opus-5-6"), "claude-opus-5-6");
 		assert.equal(resolveModelId(models, "claude-sonnet-5"), "claude-sonnet-5");
 		assert.equal(resolveModelId(models, "claude-sonnet-5-5"), "claude-sonnet-5-5");
+		assert.equal(resolveModelId(models, "claude-sonnet-5-6"), "claude-sonnet-5-6");
 		assert.equal(resolveModelId(models, "claude-haiku-4-5"), "claude-haiku-4-5");
 		assert.equal(resolveModelId(models, "claude-haiku-5-5"), "claude-haiku-5-5");
 	});
